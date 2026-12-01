@@ -1,0 +1,3446 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HubLog WeConnect: entrada de pedidos",
+    "version": "0.2.0-rascunho",
+    "description": "**Rascunho para orçamento.** Contrato de entrada de pedidos do **HubLog**, o hub logístico próprio da WeConnect.\nNesta página as respostas são **simuladas**: as chamadas não saem do navegador e não gravam nada.\n\n## As 3 fontes de pedido\n\n| # | Fonte | Quem chama | Para quê |\n|---|---|---|---|\n| 1 | `POST /criar_pedido` | o BSeller chama o HubLog | criar o pedido de envio, com os dados da entrega, do cliente, dos volumes e da nota |\n| 2 | `POST /webhooks/bseller/entregas` | o BSeller chama o HubLog | avisar que a entrega deu `ETR`. O HubLog grava o aviso e busca a entrega em `GET /entregas/{idEntrega}` |\n| 3 | `POST /webquery/execute/QRY0010` | o HubLog chama o BSeller | conferência diária: acha entrega em `ETR` que não chegou pelas fontes 1 e 2 |\n\nAs 3 fontes caem no mesmo lugar, e a entrada é **idempotente pelo id da entrega** (`numero_pedido` = `idEntrega`\n= `ID_ENTREGA`): pedido repetido, aviso repetido ou conferência que acha o mesmo pedido não criam um segundo pedido.\n\n## Autenticação\n\nUma chave no cabeçalho **`api-key`**, uma por consumidor, com escopo mínimo, que pode ser trocada ou desligada a\nqualquer momento. Para testar aqui, clique em **Authorize** e use `hublog-teste`. As consultas ao BSeller usam o\ncabeçalho `X-Auth-Token` do próprio BSeller; nesta página, `bseller-teste`.\n\n## Convenções\n\n- Nomes de campo em português, sem acento, em `snake_case`. As consultas ao BSeller mantêm os nomes do BSeller.\n- Datas com fuso (`2026-11-03T09:37:13-03:00`). Peso em kg, medidas em cm, valores em reais.\n- Toda resposta do HubLog vem no mesmo envelope: `status`, `mensagens`, `conteudo`, `tempo`, `fuso_horario` e `idioma`."
+  },
+  "servers": [
+    {
+      "url": "https://{host}/api/v1",
+      "description": "HubLog (endereço definitivo sai na contratação da infraestrutura)",
+      "variables": {
+        "host": {
+          "default": "hublog.wct360.com.br"
+        }
+      }
+    }
+  ],
+  "tags": [
+    {
+      "name": "Pedido",
+      "description": "Criação do pedido de envio pelo BSeller."
+    },
+    {
+      "name": "Aviso do BSeller",
+      "description": "Aviso de entrega expedida (`ETR`). O formato pode ser ajustado ao que o BSeller já tem."
+    },
+    {
+      "name": "Consultas ao BSeller",
+      "description": "O que o HubLog lê no BSeller, só leitura, com chave própria. Não é o BSeller que desenvolve: está aqui para mostrar o fluxo inteiro."
+    }
+  ],
+  "paths": {
+    "/criar_pedido": {
+      "post": {
+        "tags": [
+          "Pedido"
+        ],
+        "operationId": "criarPedido",
+        "summary": "Criar pedido de envio",
+        "description": "O BSeller cria o pedido de envio quando a entrega é faturada. O `numero_pedido` é o id da entrega no BSeller: mandar o mesmo número de novo não cria um segundo pedido (volta 400 com a chave `pedido.numero_pedido.duplicado`).",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Pedido"
+              },
+              "examples": {
+                "completo": {
+                  "summary": "Pedido completo (dados fictícios)",
+                  "value": {
+                    "numero_pedido": "900000001",
+                    "numero_pedido_venda": "LLL-EXEMPLO-0001",
+                    "numeros_pedido_externos": {
+                      "venda": "LLL-EXEMPLO-0001",
+                      "erp": "900000001"
+                    },
+                    "plataforma": "Bseller ERP",
+                    "canal_venda": "Funstock",
+                    "tipo_pedido": "NORMAL",
+                    "id_metodo_entrega": 17867,
+                    "id_cotacao": "760000000001",
+                    "frete_cobrado_cliente": 14.94,
+                    "agendado": false,
+                    "data_criacao": "2026-11-03T06:12:51-03:00",
+                    "data_despacho": "2026-11-03T09:37:13-03:00",
+                    "data_prevista_entrega": "2026-11-11T23:59:00-03:00",
+                    "origem_cep": "88311560",
+                    "origem_nome": "WECONNECT COMERCIO E SERVICOS LTDA",
+                    "origem_cnpj": "17312749000410",
+                    "origem_logradouro": "Rua Otílio Dalçóquio",
+                    "origem_complemento": "LOTE 00020 SALA 10",
+                    "origem_bairro": "Salseiros",
+                    "origem_uf": "SC",
+                    "cliente_final": {
+                      "nome": "Cliente",
+                      "sobrenome": "Exemplo",
+                      "email": "cliente.exemplo@exemplo.com.br",
+                      "telefone": "11900000000",
+                      "celular": "11900000000",
+                      "pessoa_juridica": false,
+                      "cpf_cnpj": "12345678909",
+                      "pais": "BRA",
+                      "estado": "SP",
+                      "cidade": "Sao Paulo",
+                      "logradouro": "Rua Exemplo",
+                      "numero": "100",
+                      "complemento": "Casa",
+                      "bairro": "Bairro Exemplo",
+                      "cep": "04747000"
+                    },
+                    "volumes": [
+                      {
+                        "nome": "900000001 - Volume 1",
+                        "numero_volume": 1,
+                        "tipo_volume": "BOX",
+                        "peso": 0.06,
+                        "largura": 10,
+                        "altura": 10,
+                        "comprimento": 10,
+                        "natureza_produtos": "85395200",
+                        "quantidade_produtos": 1,
+                        "isento_icms": false,
+                        "nota_fiscal": {
+                          "serie": "1",
+                          "numero": "1001",
+                          "chave_acesso": "42261100000000000000550010000010011000000000",
+                          "data_emissao": "2026-11-03T00:00:00-03:00",
+                          "valor_total": "33.83",
+                          "valor_produtos": "18.90",
+                          "cfop": "6108"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "so-obrigatorios": {
+                  "summary": "Só os campos obrigatórios",
+                  "value": {
+                    "numero_pedido": "900000002",
+                    "frete_cobrado_cliente": 0,
+                    "id_metodo_entrega": 17867,
+                    "cliente_final": {
+                      "nome": "Cliente",
+                      "cidade": "Sao Paulo",
+                      "logradouro": "Rua Exemplo",
+                      "numero": "100",
+                      "cep": "04747000"
+                    },
+                    "volumes": [
+                      {
+                        "numero_volume": 1,
+                        "peso": 0.5,
+                        "tipo_volume": "BOX",
+                        "nota_fiscal": {
+                          "numero": "1002",
+                          "data_emissao": "2026-11-03T00:00:00-03:00"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pedido criado. Devolve o pedido como ficou no HubLog.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaPedido"
+                },
+                "example": {
+                  "status": "OK",
+                  "mensagens": [
+                    {
+                      "tipo": "SUCESSO",
+                      "chave": "pedido.criado",
+                      "texto": "Pedido criado."
+                    }
+                  ],
+                  "conteudo": {
+                    "informacoes_adicionais": {},
+                    "prazo_dias_transportadora": 0,
+                    "data_prevista_entrega_transportadora": 1794314204000,
+                    "data_prevista_entrega_transportadora_iso": "2026-11-10T09:36:44.000-03:00",
+                    "data_despacho": 1793709433732,
+                    "data_despacho_iso": "2026-11-03T09:37:13.732-03:00",
+                    "numero_pedido_venda": "LLL-EXEMPLO-0001",
+                    "frete_cobrado_cliente": 14.94,
+                    "origem_nome": "WECONNECT COMERCIO E SERVICOS LTDA",
+                    "id_metodo_entrega": 17867,
+                    "tipo_pedido": "NORMAL",
+                    "origem_cnpj": "17312749000410",
+                    "canal_venda": "Funstock",
+                    "situacao": "NEW",
+                    "data_prevista_entrega": 1794452340000,
+                    "data_prevista_entrega_iso": "2026-11-11T23:59:00.000-03:00",
+                    "agendado": false,
+                    "origem_complemento": "LOTE 00020 SALA 10",
+                    "origem_logradouro": "Rua Otílio Dalçóquio",
+                    "origem_numero": "300",
+                    "origem_bairro": "Salseiros",
+                    "origem_cidade": "Itajaí",
+                    "origem_uf": "SC",
+                    "cliente_final": {
+                      "nome": "Cliente",
+                      "sobrenome": "Exemplo 1",
+                      "email": "cliente.exemplo1@exemplo.com.br",
+                      "telefone": "11900000000",
+                      "celular": "11900000000",
+                      "pessoa_juridica": false,
+                      "cpf_cnpj": "12345678909",
+                      "logradouro": "Rua Exemplo",
+                      "numero": "100",
+                      "complemento": "Casa",
+                      "referencia": "null",
+                      "bairro": "Bairro Exemplo",
+                      "cidade": "Sao Paulo",
+                      "cep": "04747000",
+                      "estado": "SP",
+                      "uf": "SP",
+                      "pais": "BRA"
+                    },
+                    "numero_pedido": "900000001",
+                    "origem_cep": "88311-560",
+                    "origem_telefone": "(11) 90000-0000",
+                    "origem_email": "cliente.exemplo@exemplo.com.br",
+                    "data_criacao": 1793697171000,
+                    "data_criacao_iso": "2026-11-03T06:12:51.000-03:00",
+                    "data_alteracao": 1793697171000,
+                    "data_alteracao_iso": "2026-11-03T06:12:51.000-03:00",
+                    "id": 1000001,
+                    "volumes": [
+                      {
+                        "numero_volume": "1",
+                        "id_pedido": 1000001,
+                        "situacao": "NEW",
+                        "peso": 0.06,
+                        "tipo_volume": "BOX",
+                        "largura": 0.1,
+                        "altura": 0.1,
+                        "comprimento": 0.1,
+                        "natureza_produtos": "85395200",
+                        "quantidade_produtos": 1,
+                        "isento_icms": false,
+                        "nota_fiscal": {
+                          "numero_volume": "70390",
+                          "id_volume": 872503822,
+                          "serie": "1",
+                          "numero": "1001",
+                          "chave_acesso": "42261100000000000000550010000010011000000000",
+                          "valor_total": 33.83,
+                          "valor_produtos": 18.9,
+                          "cfop": "6108",
+                          "data_emissao_iso": "2026-11-03T00:00:00.000-03:00"
+                        },
+                        "nome": "900000001 - Volume 1",
+                        "data_criacao": 1793697171000,
+                        "data_criacao_iso": "2026-11-03T06:12:51.000-03:00",
+                        "data_alteracao": 1793697171000,
+                        "data_alteracao_iso": "2026-11-03T06:12:51.000-03:00",
+                        "tem_averiguacao_falha": false,
+                        "entregue": false,
+                        "entregue_com_atraso": false,
+                        "entregue_com_atraso_transportadora": false,
+                        "data_prevista_entrega": 1794452340000,
+                        "data_prevista_entrega_iso": "2026-11-11T23:59:00.000-03:00",
+                        "data_prevista_entrega_transportadora": 1794314204000,
+                        "data_prevista_entrega_transportadora_iso": "2026-11-10T09:36:44.000-03:00",
+                        "data_prevista_entrega_original": 1794452340000,
+                        "data_prevista_entrega_original_iso": "2026-11-11T23:59:00.000-03:00",
+                        "data_prevista_entrega_original_transportadora": 1794314204000,
+                        "data_prevista_entrega_original_transportadora_iso": "2026-11-10T09:36:44.000-03:00",
+                        "situacao_lista_pre_postagem": "NEW",
+                        "produtos": [],
+                        "data_despacho": 1793709433732,
+                        "data_despacho_iso": "2026-11-03T09:37:13.732-03:00",
+                        "situacao_descricao": "Novo",
+                        "id_volume": 2000001
+                      }
+                    ],
+                    "id_cliente": 1,
+                    "id_cotacao": "760000000001"
+                  },
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo inválido ou pedido repetido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "examples": {
+                  "campo-obrigatorio": {
+                    "summary": "Campo obrigatório ausente",
+                    "value": {
+                      "status": "ERRO",
+                      "mensagens": [
+                        {
+                          "tipo": "ERRO",
+                          "chave": "pedido.cliente_final.cep.obrigatorio",
+                          "texto": "O campo cliente_final.cep é obrigatório."
+                        }
+                      ],
+                      "tempo": "12.4 ms",
+                      "fuso_horario": "America/Sao_Paulo",
+                      "idioma": "pt_BR"
+                    }
+                  },
+                  "pedido-repetido": {
+                    "summary": "numero_pedido que já existe",
+                    "value": {
+                      "status": "ERRO",
+                      "mensagens": [
+                        {
+                          "tipo": "ERRO",
+                          "chave": "pedido.numero_pedido.duplicado",
+                          "texto": "Já existe pedido com numero_pedido 900000001."
+                        }
+                      ],
+                      "tempo": "12.4 ms",
+                      "fuso_horario": "America/Sao_Paulo",
+                      "idioma": "pt_BR"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem `api-key` ou chave inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "erro.401",
+                      "texto": "Chave de API ausente ou inválida."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave não tem permissão para esta operação.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "erro.403",
+                      "texto": "Esta chave não tem permissão para esta operação."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Endereço inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "erro.404",
+                      "texto": "Endereço não encontrado."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "erro.interno",
+                      "texto": "Erro interno. Informe ao suporte do HubLog o código 00000000-0000-0000-0000-000000000000."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webhooks/bseller/entregas": {
+      "post": {
+        "tags": [
+          "Aviso do BSeller"
+        ],
+        "operationId": "receberAvisoEntrega",
+        "summary": "Receber aviso de entrega expedida (ETR)",
+        "description": "O BSeller chama este endereço quando a entrega entra no ponto `ETR`. O HubLog:\n\n1. confere a `api-key`;\n2. grava o aviso numa fila e responde **202** na hora, sem esperar o BSeller;\n3. busca a entrega em `GET /entregas/{idEntrega}` e cria o pedido;\n4. se o BSeller estiver fora, tenta de novo depois. O aviso já está gravado e não se perde.\n\nAviso repetido (mesmo `id_entrega` e `ponto`) responde **200** com `JA_RECEBIDO` e não cria nada novo. Pedimos ao BSeller: tentar de novo quando a resposta não for 2xx (por exemplo, 5 vezes em 1 hora).",
+        "security": [
+          {
+            "apiKey": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvisoEntrega"
+              },
+              "examples": {
+                "etr": {
+                  "summary": "Entrega expedida",
+                  "value": {
+                    "id_evento": "6f1c2a9e-4b7d-4c2e-9a51-0d3b8f7e2a10",
+                    "evento": "ENTREGA_EXPEDIDA",
+                    "ponto": "ETR",
+                    "id_entrega": 900000001,
+                    "numero_pedido": "900000001",
+                    "numero_pedido_externo": "LLL-EXEMPLO-0001",
+                    "id_filial": 4,
+                    "id_transportadora": 101,
+                    "data_evento": "2026-11-03T09:37:13-03:00"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Aviso gravado; o HubLog vai buscar a entrega.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaAviso"
+                },
+                "example": {
+                  "status": "OK",
+                  "mensagens": [
+                    {
+                      "tipo": "SUCESSO",
+                      "chave": "aviso.recebido",
+                      "texto": "Aviso recebido."
+                    }
+                  ],
+                  "conteudo": {
+                    "id_entrega": 900000001,
+                    "situacao": "NA_FILA",
+                    "recebido_em": "2026-11-03T09:37:14-03:00"
+                  },
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Aviso repetido; nada muda.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaAviso"
+                },
+                "example": {
+                  "status": "OK",
+                  "mensagens": [
+                    {
+                      "tipo": "SUCESSO",
+                      "chave": "aviso.repetido",
+                      "texto": "Aviso já recebido."
+                    }
+                  ],
+                  "conteudo": {
+                    "id_entrega": 900000001,
+                    "situacao": "JA_RECEBIDO",
+                    "recebido_em": "2026-11-03T09:37:14-03:00"
+                  },
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "aviso.id_entrega.obrigatorio",
+                      "texto": "O campo id_entrega é obrigatório."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem `api-key` ou chave inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvelopeErro"
+                },
+                "example": {
+                  "status": "ERRO",
+                  "mensagens": [
+                    {
+                      "tipo": "ERRO",
+                      "chave": "erro.401",
+                      "texto": "Chave de API ausente ou inválida."
+                    }
+                  ],
+                  "tempo": "12.4 ms",
+                  "fuso_horario": "America/Sao_Paulo",
+                  "idioma": "pt_BR"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entregas/{idEntrega}": {
+      "servers": [
+        {
+          "url": "https://api.bseller.com.br",
+          "description": "BSeller (produção)"
+        }
+      ],
+      "get": {
+        "tags": [
+          "Consultas ao BSeller"
+        ],
+        "operationId": "consultarEntrega",
+        "summary": "Consultar a entrega no BSeller (depois do aviso)",
+        "description": "Operação do próprio BSeller (`consultarEntrega`, API Pedidos e Entregas). O schema da resposta é o do OpenAPI público do BSeller, sem mudança. O HubLog descarta `pagamentos` e o documento do cliente antes de gravar, porque não precisa deles.",
+        "security": [
+          {
+            "bsellerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "idEntrega",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "example": 900000001
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BSellerEntregaResponse"
+                },
+                "example": {
+                  "idEntrega": "900000001",
+                  "numeroPedido": "900000001",
+                  "numeroPedidoExterno": "LLL-EXEMPLO-0001",
+                  "dataEmissao": "2026-11-02T22:10:00-03:00",
+                  "dataExpedicao": "2026-11-03T09:37:13-03:00",
+                  "dataEmissaoNotaFiscal": "2026-11-03T00:00:00-03:00",
+                  "dataEntregaPrometida": "2026-11-11T23:59:00-03:00",
+                  "valorPedido": 33.83,
+                  "valorFreteCliente": 14.94,
+                  "idCotacao": 760000000001,
+                  "filial": {
+                    "id": 4,
+                    "nome": "GALPAO SC",
+                    "cnpj": 17312749000410,
+                    "cia": 1
+                  },
+                  "transportadora": {
+                    "id": 101,
+                    "nome": "TRANSPORTADORA EXEMPLO",
+                    "contrato": "?",
+                    "idIntegrador": "?",
+                    "enviarCodRastreio": true
+                  },
+                  "canalVenda": {
+                    "id": "LLL",
+                    "nome": "LL LOYALTY",
+                    "codigoExterno": "?"
+                  },
+                  "clienteEntrega": {
+                    "id": "?",
+                    "nome": "CLIENTE EXEMPLO"
+                  },
+                  "enderecoEntrega": {
+                    "cep": "04747000",
+                    "pais": "BRA",
+                    "estado": "SP",
+                    "cidade": "SAO PAULO",
+                    "bairro": "BAIRRO EXEMPLO",
+                    "logradouro": "RUA EXEMPLO",
+                    "numero": 100,
+                    "complemento": "CASA",
+                    "tipoEndereco": "?"
+                  },
+                  "volumes": [
+                    {
+                      "id": 1,
+                      "nome": "VOLUME 1",
+                      "peso": 0.06,
+                      "altura": 0.1,
+                      "largura": 0.1,
+                      "comprimento": 0.1,
+                      "codigoRastreamento": "000000000000001",
+                      "itens": [
+                        {
+                          "codigoItem": "000001",
+                          "quantidade": 1
+                        }
+                      ]
+                    }
+                  ],
+                  "itens": [
+                    {
+                      "codigoItem": "000001",
+                      "descricaoItem": "ITEM EXEMPLO",
+                      "quantidadePedida": 1,
+                      "quantidadeFaturada": 1,
+                      "ncm": {
+                        "id": 85395200,
+                        "descricao": "?"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/webquery/execute/QRY0010": {
+      "servers": [
+        {
+          "url": "https://api-dw.bseller.com.br",
+          "description": "BSeller WebQuery"
+        }
+      ],
+      "post": {
+        "tags": [
+          "Consultas ao BSeller"
+        ],
+        "operationId": "executarQRY0010",
+        "summary": "Ler o tabelão (QRY0010) para conferência",
+        "description": "Relatório WebQuery do BSeller. Fica **fora do caminho principal**: roda uma vez por dia, fora do horário de pico, compara as entregas em `ETR` com o que entrou no HubLog e busca as que faltarem. Se o relatório estiver fora do ar, a conferência atrasa e a operação segue. Janela curta: 1 a 2 dias.",
+        "security": [
+          {
+            "bsellerToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QRY0010Parametros"
+              },
+              "example": {
+                "parametros": {
+                  "P_ID_CIA": 1,
+                  "DT_EMISSAO_INI": "02/11/2026",
+                  "DT_EMISSAO_FIM": "03/11/2026",
+                  "P_DT_EMISSAO_INI": null,
+                  "P_DT_EMISSAO_FIM": null
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Linhas do relatório.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/QRY0010Linha"
+                  }
+                },
+                "example": [
+                  {
+                    "ID_ENTREGA": "900000001",
+                    "ID_PED_CLIENTE": "900000001",
+                    "ID_PED_EXTERNO": "LLL-EXEMPLO-0001",
+                    "PONTO": "ETR",
+                    "ID_PONTO": "ETR",
+                    "ID_TRANSP": "00000000000100",
+                    "NUM_NOTA": "1001",
+                    "SERIE_NOTA": "1",
+                    "CHAVE_ACESSO_NF": "42261100000000000000550010000010011000000000",
+                    "DATA_EMISSAO_NF": "03/11/2026",
+                    "NUM_ETIQUETA": "000000000000001"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "api-key",
+        "description": "Chave do consumidor. Nesta página: `hublog-teste`."
+      },
+      "bsellerToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Auth-Token",
+        "description": "Chave de leitura do HubLog no BSeller. Nesta página: `bseller-teste`."
+      }
+    },
+    "schemas": {
+      "Pedido": {
+        "title": "Pedido",
+        "type": "object",
+        "required": [
+          "numero_pedido",
+          "frete_cobrado_cliente",
+          "id_metodo_entrega",
+          "cliente_final",
+          "volumes"
+        ],
+        "properties": {
+          "numero_pedido": {
+            "description": "Id da entrega no BSeller. Identifica o pedido no HubLog: o mesmo número não cria um segundo pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "numero_pedido_pai": {
+            "type": "string",
+            "minLength": 1
+          },
+          "frete_cobrado_cliente": {
+            "description": "Frete cobrado do cliente, em reais.",
+            "type": "number"
+          },
+          "canal_venda": {
+            "description": "Canal de venda do pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "agendado": {
+            "type": "boolean"
+          },
+          "data_criacao": {
+            "description": "Data de criação do pedido. Sugestão: a data do faturamento.",
+            "type": "string",
+            "minLength": 1
+          },
+          "data_despacho": {
+            "description": "Data em que o pedido saiu do galpão.",
+            "type": "string",
+            "minLength": 1
+          },
+          "tipo_pedido": {
+            "description": "`NORMAL` para envio; `RETURN` para logística reversa.",
+            "type": "string",
+            "minLength": 1
+          },
+          "id_metodo_entrega": {
+            "description": "Método de entrega (transportadora e modalidade) escolhido para o pedido.",
+            "type": "number"
+          },
+          "id_externo_metodo_entrega": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "id_cotacao": {
+            "description": "Id da cotação de frete que originou o pedido, quando houver.",
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "custo_frete_transportadora": {
+            "description": "Custo do frete na transportadora, em reais.",
+            "type": "number"
+          },
+          "transporte": {
+            "type": "object",
+            "properties": {
+              "motorista": {
+                "type": "object",
+                "required": [
+                  "cpf"
+                ],
+                "properties": {
+                  "cpf": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "veiculo": {
+                "type": "object",
+                "properties": {
+                  "placa": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "cliente_final": {
+            "description": "Quem recebe a entrega.",
+            "type": "object",
+            "required": [
+              "nome",
+              "cidade",
+              "logradouro",
+              "numero",
+              "cep"
+            ],
+            "properties": {
+              "nome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sobrenome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "email": {
+                "type": "string",
+                "minLength": 1
+              },
+              "telefone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "celular": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pessoa_juridica": {
+                "type": "boolean"
+              },
+              "cpf_cnpj": {
+                "description": "CPF ou CNPJ, só números.",
+                "type": "string",
+                "minLength": 1
+              },
+              "pais": {
+                "type": "string",
+                "minLength": 1
+              },
+              "estado": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cidade": {
+                "type": "string",
+                "minLength": 1
+              },
+              "logradouro": {
+                "type": "string"
+              },
+              "numero": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bairro": {
+                "type": "string",
+                "minLength": 1
+              },
+              "referencia": {
+                "type": "string",
+                "minLength": 1
+              },
+              "complemento": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cep": {
+                "description": "CEP, só números.",
+                "type": "string",
+                "minLength": 1
+              },
+              "inscricao_estadual": {
+                "type": "string"
+              }
+            }
+          },
+          "origem_cep": {
+            "description": "CEP do galpão de onde sai o pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_codigo_deposito": {
+            "description": "Código do galpão no HubLog.",
+            "type": "string",
+            "minLength": 1
+          },
+          "volumes": {
+            "description": "Volumes do pedido, um item por caixa.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "numero_volume",
+                "peso",
+                "tipo_volume",
+                "nota_fiscal"
+              ],
+              "properties": {
+                "nome": {
+                  "type": "string"
+                },
+                "numero_volume": {
+                  "description": "Número do volume dentro do pedido (1, 2, 3...).",
+                  "type": "integer"
+                },
+                "peso": {
+                  "description": "Peso do volume, em kg.",
+                  "type": [
+                    "number",
+                    "integer"
+                  ]
+                },
+                "tipo_volume": {
+                  "description": "Tipo do volume (ex.: `BOX`).",
+                  "type": "string"
+                },
+                "largura": {
+                  "description": "Largura do volume, em cm.",
+                  "type": "number"
+                },
+                "altura": {
+                  "description": "Altura do volume, em cm.",
+                  "type": "number"
+                },
+                "comprimento": {
+                  "description": "Comprimento do volume, em cm.",
+                  "type": "number"
+                },
+                "natureza_produtos": {
+                  "description": "NCM ou natureza dos produtos do volume.",
+                  "type": "string"
+                },
+                "quantidade_produtos": {
+                  "type": "integer"
+                },
+                "isento_icms": {
+                  "type": "boolean"
+                },
+                "codigo_rastreio": {
+                  "description": "Código de rastreio da transportadora, quando já existe.",
+                  "type": "string"
+                },
+                "nota_fiscal": {
+                  "description": "Nota fiscal do volume.",
+                  "type": "object",
+                  "required": [
+                    "numero",
+                    "data_emissao"
+                  ],
+                  "properties": {
+                    "serie": {
+                      "type": "string"
+                    },
+                    "numero": {
+                      "type": "string"
+                    },
+                    "chave_acesso": {
+                      "description": "Chave de acesso de 44 dígitos.",
+                      "type": "string"
+                    },
+                    "data_emissao": {
+                      "type": "string"
+                    },
+                    "valor_total": {
+                      "type": "string"
+                    },
+                    "valor_produtos": {
+                      "type": "string"
+                    },
+                    "cfop": {
+                      "type": "string"
+                    },
+                    "protocolo": {
+                      "type": "string"
+                    },
+                    "tipo": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "produtos": {
+                  "description": "Produtos do volume (opcional).",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "peso": {
+                        "description": "Peso do volume, em kg.",
+                        "type": "number"
+                      },
+                      "largura": {
+                        "description": "Largura do volume, em cm.",
+                        "type": "number"
+                      },
+                      "altura": {
+                        "description": "Altura do volume, em cm.",
+                        "type": "number"
+                      },
+                      "comprimento": {
+                        "description": "Comprimento do volume, em cm.",
+                        "type": "number"
+                      },
+                      "preco": {
+                        "type": "number"
+                      },
+                      "descricao": {
+                        "type": "string"
+                      },
+                      "sku": {
+                        "type": "string"
+                      },
+                      "categoria": {
+                        "type": "string"
+                      },
+                      "quantidade": {
+                        "type": "integer"
+                      },
+                      "url_imagem": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "declaracao_conteudo_eletronica": {
+                  "description": "Declaração de conteúdo eletrônica (DC-e), quando o envio não tem nota fiscal.",
+                  "$ref": "#/components/schemas/DeclaracaoConteudoEletronica"
+                }
+              }
+            }
+          },
+          "data_prevista_entrega": {
+            "description": "Prazo prometido ao cliente.",
+            "type": "string"
+          },
+          "informacoes_adicionais": {
+            "description": "Pares chave e valor livres.",
+            "type": "object",
+            "properties": {
+              "chave": {
+                "type": "string",
+                "minLength": 1
+              },
+              "chave2": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "numeros_pedido_externos": {
+            "description": "Números do mesmo pedido em outros sistemas (canal, plataforma, ERP).",
+            "type": "object",
+            "properties": {
+              "marketplace": {
+                "type": "string",
+                "minLength": 1
+              },
+              "venda": {
+                "type": "string",
+                "minLength": 1
+              },
+              "plataforma": {
+                "type": "string",
+                "minLength": 1
+              },
+              "erp": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "prazo_dias_transportadora": {
+            "type": "integer"
+          },
+          "inicio_janela_agendamento": {
+            "type": "string"
+          },
+          "fim_janela_agendamento": {
+            "type": "string"
+          },
+          "numero_pedido_venda": {
+            "description": "Número do pedido no canal de venda.",
+            "type": "string"
+          },
+          "subtipo_pedido": {
+            "type": "string"
+          },
+          "origem_nome": {
+            "type": "string"
+          },
+          "origem_cnpj": {
+            "description": "CNPJ do galpão de onde sai o pedido.",
+            "type": "string"
+          },
+          "origem_telefone": {
+            "type": "string"
+          },
+          "origem_email": {
+            "type": "string"
+          },
+          "origem_logradouro": {
+            "type": "string"
+          },
+          "origem_complemento": {
+            "type": "string"
+          },
+          "origem_referencia": {
+            "type": "string"
+          },
+          "origem_bairro": {
+            "type": "string"
+          },
+          "origem_uf": {
+            "type": "string"
+          },
+          "id_ponto_retirada": {
+            "type": "string"
+          },
+          "id_externo_ponto_retirada": {
+            "type": "string"
+          },
+          "lista_pre_postagem_cliente": {
+            "type": "string"
+          },
+          "vendedor": {
+            "description": "Vendedor do produto, quando o pedido é de marketplace.",
+            "type": "object",
+            "properties": {
+              "nome": {
+                "type": "string"
+              },
+              "sobrenome": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "telefone": {
+                "type": "string"
+              },
+              "celular": {
+                "type": "string"
+              },
+              "pessoa_juridica": {
+                "type": "boolean"
+              },
+              "cpf_cnpj": {
+                "description": "CPF ou CNPJ, só números.",
+                "type": "string"
+              },
+              "inscricao_estadual": {
+                "type": "string"
+              },
+              "pais": {
+                "type": "string"
+              },
+              "estado": {
+                "type": "string"
+              },
+              "cidade": {
+                "type": "string"
+              },
+              "logradouro": {
+                "type": "string"
+              },
+              "numero": {
+                "type": "string"
+              },
+              "bairro": {
+                "type": "string"
+              },
+              "referencia": {
+                "type": "string"
+              },
+              "complemento": {
+                "type": "string"
+              },
+              "cep": {
+                "description": "CEP, só números.",
+                "type": "string"
+              },
+              "aceite_comunicacao": {
+                "type": "boolean"
+              },
+              "notificar": {
+                "type": "object",
+                "properties": {
+                  "whatsapp": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          },
+          "plataforma": {
+            "type": "string"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "verificacao": {
+            "description": "Códigos de verificação na coleta, na entrega e na devolução.",
+            "type": "object",
+            "properties": {
+              "coleta": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              },
+              "entrega": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              },
+              "devolucao": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PedidoCriado": {
+        "title": "Pedido criado",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "id_cliente": {
+            "type": "number"
+          },
+          "id_cotacao": {
+            "description": "Id da cotação de frete que originou o pedido, quando houver."
+          },
+          "id_metodo_entrega": {
+            "description": "Método de entrega (transportadora e modalidade) escolhido para o pedido.",
+            "type": "number"
+          },
+          "prazo_dias_transportadora": {},
+          "custo_frete_transportadora": {
+            "description": "Custo do frete na transportadora, em reais."
+          },
+          "frete_cobrado_cliente": {
+            "description": "Frete cobrado do cliente, em reais.",
+            "type": "number"
+          },
+          "numero_pedido": {
+            "description": "Id da entrega no BSeller. Identifica o pedido no HubLog: o mesmo número não cria um segundo pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "numero_pedido_venda": {
+            "description": "Número do pedido no canal de venda.",
+            "type": "string",
+            "minLength": 1
+          },
+          "data_prevista_entrega": {
+            "description": "Prazo prometido ao cliente.",
+            "type": "number"
+          },
+          "data_prevista_entrega_iso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_prevista_entrega_transportadora": {
+            "type": "number"
+          },
+          "data_prevista_entrega_transportadora_iso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_despacho": {
+            "description": "Data em que o pedido saiu do galpão.",
+            "type": "number"
+          },
+          "data_despacho_iso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_criacao": {
+            "description": "Data de criação do pedido. Sugestão: a data do faturamento.",
+            "type": "number"
+          },
+          "data_criacao_iso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data_alteracao": {
+            "type": "number"
+          },
+          "data_alteracao_iso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "transporte": {
+            "type": "object",
+            "properties": {
+              "motorista": {
+                "type": "object",
+                "properties": {
+                  "cpf": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "cnh": {
+                    "type": "number"
+                  },
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sobrenome": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "email": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "celular": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "veiculo": {
+                "type": "object",
+                "properties": {
+                  "placa": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fabricante": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "modelo": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "cor": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "categoria": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "cliente_final": {
+            "description": "Quem recebe a entrega.",
+            "type": "object",
+            "properties": {
+              "nome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sobrenome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "email": {
+                "type": "string",
+                "minLength": 1
+              },
+              "telefone": {
+                "type": "string",
+                "minLength": 1
+              },
+              "celular": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pessoa_juridica": {
+                "type": "boolean"
+              },
+              "cpf_cnpj": {
+                "description": "CPF ou CNPJ, só números.",
+                "type": "string",
+                "minLength": 1
+              },
+              "inscricao_estadual": {
+                "type": "string",
+                "minLength": 1
+              },
+              "logradouro": {
+                "type": "string",
+                "minLength": 1
+              },
+              "numero": {
+                "type": "string",
+                "minLength": 1
+              },
+              "complemento": {
+                "type": "string",
+                "minLength": 1
+              },
+              "referencia": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bairro": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cidade": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cep": {
+                "description": "CEP, só números.",
+                "type": "string",
+                "minLength": 1
+              },
+              "estado": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uf": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pais": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "origem_codigo_deposito": {
+            "description": "Código do galpão no HubLog.",
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_nome": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_cnpj": {
+            "description": "CNPJ do galpão de onde sai o pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_telefone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_email": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_logradouro": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_numero": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_complemento": {
+            "type": "string"
+          },
+          "origem_referencia": {
+            "type": "string"
+          },
+          "origem_cep": {
+            "description": "CEP do galpão de onde sai o pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_cidade": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_bairro": {
+            "type": "string",
+            "minLength": 1
+          },
+          "origem_uf": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tipo_pedido": {
+            "description": "`NORMAL` para envio; `RETURN` para logística reversa.",
+            "type": "string",
+            "minLength": 1
+          },
+          "numero_pedido_pai": {},
+          "canal_venda": {
+            "description": "Canal de venda do pedido.",
+            "type": "string",
+            "minLength": 1
+          },
+          "inicio_janela_agendamento": {},
+          "fim_janela_agendamento": {},
+          "agendado": {
+            "type": "boolean"
+          },
+          "situacao": {
+            "description": "Situação do pedido ou do volume (ex.: `NEW` ao criar).",
+            "type": "string",
+            "minLength": 1
+          },
+          "data_entrega": {},
+          "volumes": {
+            "description": "Volumes do pedido, um item por caixa.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "numero_volume": {
+                  "description": "Número do volume dentro do pedido (1, 2, 3...).",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id_pedido": {
+                  "type": "number"
+                },
+                "situacao": {
+                  "description": "Situação do pedido ou do volume (ex.: `NEW` ao criar).",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "peso": {
+                  "description": "Peso do volume, em kg.",
+                  "type": "number"
+                },
+                "tipo_volume": {
+                  "description": "Tipo do volume (ex.: `BOX`).",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "largura": {
+                  "description": "Largura do volume, em cm.",
+                  "type": "number"
+                },
+                "altura": {
+                  "description": "Altura do volume, em cm.",
+                  "type": "number"
+                },
+                "comprimento": {
+                  "description": "Comprimento do volume, em cm.",
+                  "type": "number"
+                },
+                "natureza_produtos": {
+                  "description": "NCM ou natureza dos produtos do volume.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quantidade_produtos": {
+                  "type": "number"
+                },
+                "isento_icms": {
+                  "type": "boolean"
+                },
+                "data_criacao": {
+                  "description": "Data de criação do pedido. Sugestão: a data do faturamento.",
+                  "type": "number"
+                },
+                "data_criacao_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_alteracao": {
+                  "type": "number"
+                },
+                "data_alteracao_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "dados_transportadora": {},
+                "codigo_rastreio_transportadora": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_prevista_entrega_transportadora": {
+                  "type": "number"
+                },
+                "data_prevista_entrega_transportadora_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "nota_fiscal": {
+                  "description": "Nota fiscal do volume.",
+                  "type": "object",
+                  "properties": {
+                    "numero_volume": {
+                      "description": "Número do volume dentro do pedido (1, 2, 3...).",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "id_volume": {
+                      "type": "number"
+                    },
+                    "serie": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "numero": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "chave_acesso": {
+                      "description": "Chave de acesso de 44 dígitos.",
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data_emissao": {
+                      "type": "number"
+                    },
+                    "data_emissao_iso": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "valor_total": {
+                      "type": "number"
+                    },
+                    "valor_produtos": {
+                      "type": "number"
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "produtos": {
+                  "description": "Produtos do volume (opcional).",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "peso": {
+                        "description": "Peso do volume, em kg.",
+                        "type": "number"
+                      },
+                      "largura": {
+                        "description": "Largura do volume, em cm.",
+                        "type": "number"
+                      },
+                      "altura": {
+                        "description": "Altura do volume, em cm.",
+                        "type": "number"
+                      },
+                      "comprimento": {
+                        "description": "Comprimento do volume, em cm.",
+                        "type": "number"
+                      },
+                      "preco": {
+                        "type": "number"
+                      },
+                      "descricao": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "sku": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "categoria": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "quantidade": {
+                        "type": "number"
+                      },
+                      "url_imagem": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "situacao_lista_pre_postagem": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tem_averiguacao_falha": {
+                  "type": "boolean"
+                },
+                "entregue_com_atraso": {
+                  "type": "boolean"
+                },
+                "entregue_com_atraso_transportadora": {
+                  "type": "boolean"
+                },
+                "data_prevista_entrega": {
+                  "description": "Prazo prometido ao cliente.",
+                  "type": "number"
+                },
+                "data_prevista_entrega_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "entregue": {
+                  "type": "boolean"
+                },
+                "id_lista_pre_postagem": {},
+                "id_lista_pre_postagem_transportadora": {},
+                "nome": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_prevista_entrega_original": {
+                  "type": "number"
+                },
+                "data_prevista_entrega_original_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_prevista_entrega_original_transportadora": {
+                  "type": "number"
+                },
+                "data_prevista_entrega_original_transportadora_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_despacho": {
+                  "description": "Data em que o pedido saiu do galpão.",
+                  "type": "number"
+                },
+                "data_despacho_iso": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "data_entrega": {},
+                "situacao_descricao": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "id_volume": {
+                  "type": "number"
+                },
+                "historico_situacoes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id_volume": {
+                        "type": "number"
+                      },
+                      "situacao": {
+                        "description": "Situação do pedido ou do volume (ex.: `NEW` ao criar).",
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "situacao_rastreio": {},
+                      "data_criacao": {
+                        "description": "Data de criação do pedido. Sugestão: a data do faturamento.",
+                        "type": "number"
+                      },
+                      "data_criacao_iso": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "mensagem_transportadora": {},
+                      "situacao_transportadora": {},
+                      "mensagem_esprinter": {},
+                      "micro_situacao": {},
+                      "situacao_descricao": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "historico_situacao": {
+                        "type": "number"
+                      },
+                      "data_evento": {
+                        "type": "number"
+                      },
+                      "data_evento_iso": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "codigo_rastreio": {
+                  "description": "Código de rastreio da transportadora, quando já existe.",
+                  "type": "string",
+                  "minLength": 1
+                },
+                "declaracao_conteudo": {
+                  "type": "object",
+                  "properties": {
+                    "numero_declaracao_conteudo": {
+                      "type": "string"
+                    },
+                    "valor_total_declaracao_conteudo": {
+                      "type": "number"
+                    },
+                    "data_declaracao_conteudo": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "declaracao_conteudo_eletronica": {
+                  "description": "Declaração de conteúdo eletrônica (DC-e), quando o envio não tem nota fiscal.",
+                  "$ref": "#/components/schemas/DeclaracaoConteudoEletronica"
+                }
+              }
+            }
+          },
+          "informacoes_adicionais": {
+            "description": "Pares chave e valor livres.",
+            "type": "object",
+            "properties": {
+              "chave": {
+                "type": "string",
+                "minLength": 1
+              },
+              "chave2": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "endereco_entrega": {
+            "type": "object",
+            "properties": {
+              "nome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "logradouro": {
+                "type": "string",
+                "minLength": 1
+              },
+              "numero": {
+                "type": "string",
+                "minLength": 1
+              },
+              "referencia": {
+                "type": "string",
+                "minLength": 1
+              },
+              "complemento": {
+                "type": "string",
+                "minLength": 1
+              },
+              "pais": {
+                "type": "string",
+                "minLength": 1
+              },
+              "uf": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cidade": {
+                "type": "string",
+                "minLength": 1
+              },
+              "bairro": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cep": {
+                "description": "CEP, só números.",
+                "type": "string",
+                "minLength": 1
+              },
+              "latitude": {
+                "type": "string",
+                "minLength": 1
+              },
+              "longitude": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "verificacao": {
+            "description": "Códigos de verificação na coleta, na entrega e na devolução.",
+            "type": "object",
+            "properties": {
+              "coleta": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              },
+              "entrega": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              },
+              "devolucao": {
+                "type": "object",
+                "properties": {
+                  "automatico": {
+                    "type": "boolean"
+                  },
+                  "codigo": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "RespostaPedido": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "ERRO"
+            ]
+          },
+          "mensagens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mensagem"
+            }
+          },
+          "tempo": {
+            "type": "string",
+            "description": "Tempo de processamento."
+          },
+          "fuso_horario": {
+            "type": "string"
+          },
+          "idioma": {
+            "type": "string"
+          },
+          "conteudo": {
+            "$ref": "#/components/schemas/PedidoCriado"
+          }
+        }
+      },
+      "DeclaracaoConteudoEletronica": {
+        "type": "object",
+        "required": [
+          "valor_total"
+        ],
+        "properties": {
+          "chave_acesso": {
+            "description": "Chave de acesso de 44 dígitos.",
+            "type": "string",
+            "minLength": 44,
+            "maxLength": 44
+          },
+          "data_emissao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nome_emissor": {
+            "type": "string"
+          },
+          "modalidade_transporte": {
+            "enum": [
+              0,
+              1,
+              2
+            ]
+          },
+          "valor_total": {
+            "type": "number",
+            "format": "float"
+          },
+          "protocolo_autorizacao": {
+            "type": "string"
+          },
+          "id_emissor_contingencia": {
+            "type": "string"
+          },
+          "assinatura_emissor_contingencia": {
+            "type": "string"
+          }
+        }
+      },
+      "Mensagem": {
+        "type": "object",
+        "properties": {
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "SUCESSO",
+              "ERRO",
+              "AVISO"
+            ]
+          },
+          "chave": {
+            "type": "string",
+            "description": "Código estável da mensagem, para tratar no sistema."
+          },
+          "texto": {
+            "type": "string",
+            "description": "Texto para gente ler."
+          }
+        }
+      },
+      "EnvelopeErro": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "ERRO"
+            ]
+          },
+          "mensagens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mensagem"
+            }
+          },
+          "tempo": {
+            "type": "string",
+            "description": "Tempo de processamento."
+          },
+          "fuso_horario": {
+            "type": "string"
+          },
+          "idioma": {
+            "type": "string"
+          }
+        }
+      },
+      "AvisoEntrega": {
+        "type": "object",
+        "required": [
+          "id_entrega",
+          "ponto",
+          "data_evento"
+        ],
+        "properties": {
+          "id_evento": {
+            "type": "string",
+            "description": "Identificador único do disparo, se o BSeller tiver. Ajuda a ignorar repetição.",
+            "example": "6f1c2a9e-4b7d-4c2e-9a51-0d3b8f7e2a10"
+          },
+          "evento": {
+            "type": "string",
+            "description": "Nome do evento. Nesta primeira versão, só a expedição.",
+            "enum": [
+              "ENTREGA_EXPEDIDA"
+            ]
+          },
+          "ponto": {
+            "type": "string",
+            "description": "Ponto da entrega no BSeller que disparou o aviso.",
+            "enum": [
+              "ETR"
+            ]
+          },
+          "id_entrega": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Id da entrega no BSeller. É com ele que o HubLog chama `GET /entregas/{idEntrega}`."
+          },
+          "numero_pedido": {
+            "type": "string",
+            "description": "Número do pedido no BSeller (opcional)."
+          },
+          "numero_pedido_externo": {
+            "type": "string",
+            "description": "Número do pedido no canal (opcional)."
+          },
+          "id_filial": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Filial (galpão) que expediu (opcional). Serve para a migração por galpão."
+          },
+          "id_transportadora": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Transportadora da entrega (opcional). Serve para a migração por transportadora."
+          },
+          "data_evento": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Data e hora do ponto ETR, com fuso."
+          }
+        }
+      },
+      "RespostaAviso": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "ERRO"
+            ]
+          },
+          "mensagens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Mensagem"
+            }
+          },
+          "tempo": {
+            "type": "string",
+            "description": "Tempo de processamento."
+          },
+          "fuso_horario": {
+            "type": "string"
+          },
+          "idioma": {
+            "type": "string"
+          },
+          "conteudo": {
+            "type": "object",
+            "properties": {
+              "id_entrega": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "situacao": {
+                "type": "string",
+                "enum": [
+                  "NA_FILA",
+                  "JA_RECEBIDO"
+                ],
+                "description": "`NA_FILA`: o aviso foi gravado e o HubLog vai buscar a entrega no BSeller. `JA_RECEBIDO`: o mesmo aviso já tinha chegado; nada muda."
+              },
+              "recebido_em": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "QRY0010Parametros": {
+        "type": "object",
+        "required": [
+          "parametros"
+        ],
+        "properties": {
+          "parametros": {
+            "type": "object",
+            "description": "HashMap, nunca lista. Mandar os 5 parâmetros: sem os 2 opcionais (com `null`), o relatório devolve HTTP 500 `ORA-01858`. Datas em `dd/mm/aaaa`. Preencher só o par `DT_EMISSAO_*`: com os dois pares preenchidos o relatório traz menos linhas.",
+            "required": [
+              "P_ID_CIA",
+              "DT_EMISSAO_INI",
+              "DT_EMISSAO_FIM",
+              "P_DT_EMISSAO_INI",
+              "P_DT_EMISSAO_FIM"
+            ],
+            "properties": {
+              "P_ID_CIA": {
+                "type": "integer",
+                "description": "Companhia no BSeller."
+              },
+              "DT_EMISSAO_INI": {
+                "type": "string",
+                "description": "Emissão do pedido, início (`dd/mm/aaaa`)."
+              },
+              "DT_EMISSAO_FIM": {
+                "type": "string",
+                "description": "Emissão do pedido, fim (`dd/mm/aaaa`)."
+              },
+              "P_DT_EMISSAO_INI": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mandar `null`."
+              },
+              "P_DT_EMISSAO_FIM": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mandar `null`."
+              }
+            }
+          }
+        }
+      },
+      "QRY0010Linha": {
+        "type": "object",
+        "description": "Uma linha por entrega, com os nomes de coluna do BSeller. O relatório tem 72 colunas; aqui estão só as que o HubLog usa.",
+        "properties": {
+          "ID_ENTREGA": {
+            "type": "string",
+            "description": "Id da entrega (é o `numero_pedido` no HubLog)."
+          },
+          "ID_PED_CLIENTE": {
+            "type": "string",
+            "description": "Número do pedido no BSeller."
+          },
+          "ID_PED_EXTERNO": {
+            "type": "string",
+            "description": "Número do pedido no canal."
+          },
+          "PONTO": {
+            "type": "string",
+            "description": "Ponto atual da entrega (ex.: `ETR`, `I03`, `ENT`)."
+          },
+          "ID_PONTO": {
+            "type": "string",
+            "description": "Código do ponto atual."
+          },
+          "ID_TRANSP": {
+            "type": "string",
+            "description": "CNPJ da transportadora."
+          },
+          "NUM_NOTA": {
+            "type": "string"
+          },
+          "SERIE_NOTA": {
+            "type": "string"
+          },
+          "CHAVE_ACESSO_NF": {
+            "type": "string"
+          },
+          "DATA_EMISSAO_NF": {
+            "type": "string"
+          },
+          "NUM_ETIQUETA": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "idEntrega": {
+            "type": "string"
+          },
+          "numeroPedido": {
+            "type": "string"
+          },
+          "numeroPedidoExterno": {
+            "type": "string"
+          },
+          "idClienteGrupo": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "filial": {
+            "$ref": "#/components/schemas/BSellerFilialResponse"
+          },
+          "unidadeNegocio": {
+            "$ref": "#/components/schemas/BSellerUnidadeNegocioResponse"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/BSellerTransportadoraTrackingResponse"
+          },
+          "vaiWMS": {
+            "type": "string"
+          },
+          "dataEmissao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataChegada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataEntregaPrometida": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataEntregaAjustada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataAprovacao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataEmissaoNotaFiscal": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataExpedicao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "vendedorRepresentante": {
+            "$ref": "#/components/schemas/BSellerVendedorRepresentanteResponse"
+          },
+          "clienteFaturamento": {
+            "$ref": "#/components/schemas/BSellerResumoTerceiroResponse"
+          },
+          "enderecoFaturamento": {
+            "$ref": "#/components/schemas/BSellerTerceiroEnderecoResponse"
+          },
+          "clienteEntrega": {
+            "$ref": "#/components/schemas/BSellerResumoTerceiroResponse"
+          },
+          "enderecoEntrega": {
+            "$ref": "#/components/schemas/BSellerTerceiroEnderecoResponse"
+          },
+          "canalVenda": {
+            "$ref": "#/components/schemas/BSellerCanalVendaResponse"
+          },
+          "idRegiaoTransporte": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "megaRota": {
+            "$ref": "#/components/schemas/BSellerMegaRotaResponse"
+          },
+          "consumidor": {
+            "type": "boolean"
+          },
+          "cfopFaturamento": {
+            "$ref": "#/components/schemas/BSellerCfopResponse"
+          },
+          "cfopEntrega": {
+            "$ref": "#/components/schemas/BSellerCfopResponse"
+          },
+          "tipoFrete": {
+            "$ref": "#/components/schemas/BSellerTipoFreteResponse"
+          },
+          "prazoTransitTime": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prazoCentroDistribuicao": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "valorPedido": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorFreteCliente": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorFreteCompanhia": {
+            "type": "number",
+            "format": "double"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BSellerVolumeEntregaResponse"
+            }
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BSellerItemEntregaResponse"
+            }
+          },
+          "pagamentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BSellerPagamentoEntregaResponse"
+            }
+          },
+          "instancias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BSellerEntregaInstanciaResponse"
+            }
+          },
+          "origem": {
+            "type": "string"
+          },
+          "horarioInicial": {
+            "type": "number",
+            "format": "double"
+          },
+          "horarioFinal": {
+            "type": "number",
+            "format": "double"
+          },
+          "idCotacao": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BSellerFilialResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "cnpj": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cia": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BSellerUnidadeNegocioResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerTransportadoraTrackingResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "contrato": {
+            "type": "string"
+          },
+          "idIntegrador": {
+            "type": "string"
+          },
+          "enviarCodRastreio": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BSellerVendedorRepresentanteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerResumoTerceiroResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerTerceiroEnderecoResponse": {
+        "type": "object",
+        "properties": {
+          "cep": {
+            "type": "string"
+          },
+          "pais": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "cidade": {
+            "type": "string"
+          },
+          "bairro": {
+            "type": "string"
+          },
+          "logradouro": {
+            "type": "string"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "complemento": {
+            "type": "string"
+          },
+          "pontoReferencia": {
+            "type": "string"
+          },
+          "tipoEndereco": {
+            "type": "string"
+          },
+          "sequencial": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BSellerCanalVendaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "codigoExterno": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerMegaRotaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerCfopResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sequencial": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerTipoFreteResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "descricaoCompleta": {
+            "type": "string"
+          },
+          "decricaoCompleta": {
+            "type": "string",
+            "writeOnly": true
+          }
+        }
+      },
+      "BSellerVolumeEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "peso": {
+            "type": "number",
+            "format": "double"
+          },
+          "altura": {
+            "type": "number",
+            "format": "double"
+          },
+          "largura": {
+            "type": "number",
+            "format": "double"
+          },
+          "comprimento": {
+            "type": "number",
+            "format": "double"
+          },
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BSellerItemVolumeEntregaResponse"
+            }
+          },
+          "codigoRastreamento": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double"
+          },
+          "tipoVolume": {
+            "$ref": "#/components/schemas/BSellerTipoVolumeResponse"
+          }
+        }
+      },
+      "BSellerItemVolumeEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "codigoItem": {
+            "type": "string"
+          },
+          "quantidade": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BSellerTipoVolumeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerItemEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "codigoItem": {
+            "type": "string"
+          },
+          "ncm": {
+            "$ref": "#/components/schemas/BSellerNcmResponse"
+          },
+          "quantidadePedida": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantidadeFaturada": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantidadeCanceladaCliente": {
+            "type": "number",
+            "format": "double"
+          },
+          "tipoEmbalagem": {
+            "type": "string"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/BSellerDataSituacaoResponse"
+          },
+          "quantidadeSaldoCliente": {
+            "type": "number",
+            "format": "double"
+          },
+          "descricaoServico": {
+            "type": "string"
+          },
+          "estabelecimentoEstoque": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "codigoItemPai": {
+            "type": "string"
+          },
+          "dataEstoqueTerceiro": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valores": {
+            "$ref": "#/components/schemas/BSellerValoresItemEntregaResponse"
+          },
+          "tipoCombo": {
+            "$ref": "#/components/schemas/BSellerTipoComboResponse"
+          },
+          "codigoItemKit": {
+            "type": "string"
+          },
+          "tipoEstoque": {
+            "$ref": "#/components/schemas/BSellerTipoEstoqueResponse"
+          },
+          "codigoItemGarantia": {
+            "type": "string"
+          },
+          "prazoFornecedor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "codigoPromocional": {
+            "type": "string"
+          },
+          "descricaoItem": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerNcmResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerDataSituacaoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BSellerValoresItemEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "valorFreteClienteUnitario": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDescontoIncondicionalUnitario": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespesasAcessoriasUnitario": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespesasFinanceirasUnitario": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorFreteCliente": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDescontoCondicional": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDescontoIncondicional": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespesasAcessorias": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespasFinanceiras": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorServico": {
+            "type": "number",
+            "format": "double"
+          },
+          "precoCusto": {
+            "type": "number",
+            "format": "double"
+          },
+          "precoFinal": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorIpi": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorIcmsSt": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorIcmsDesonerado": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "BSellerTipoComboResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerTipoEstoqueResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaResponse": {
+        "type": "object",
+        "properties": {
+          "sequencial": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "meioPagamento": {
+            "$ref": "#/components/schemas/BSellerMeioPagamentoResponse"
+          },
+          "valorMeioOriginal": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorMeioPagamento": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorJuros": {
+            "type": "number",
+            "format": "double"
+          },
+          "percentualJuros": {
+            "type": "number",
+            "format": "double"
+          },
+          "dataEntrada": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pagamentoCartaoCredito": {
+            "$ref": "#/components/schemas/BSellerPagamentoEntregaCartaoResponse"
+          },
+          "pagamentoBoleto": {
+            "$ref": "#/components/schemas/BSellerPagamentoEntregaBoletoResponse"
+          },
+          "pagamentoVale": {
+            "$ref": "#/components/schemas/BSellerPagamentoEntregaValeResponse"
+          },
+          "pagamentoLivreDebito": {
+            "$ref": "#/components/schemas/BSellerPagamentoEntregaLivreDebitoResponse"
+          },
+          "pagamentoPix": {
+            "$ref": "#/components/schemas/BSellerPagamentoEntregaPixResponse"
+          },
+          "aprovacaoPagamento": {
+            "$ref": "#/components/schemas/BSellerAprovacaoPagamentoResponse"
+          },
+          "numeroCupom": {
+            "type": "string"
+          },
+          "nossoNumero": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerMeioPagamentoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descricao": {
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/BSellerTipoMeioPagamentoResponse"
+          }
+        }
+      },
+      "BSellerTipoMeioPagamentoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaCartaoResponse": {
+        "type": "object",
+        "properties": {
+          "numeroCartao": {
+            "type": "string"
+          },
+          "nomeTitular": {
+            "type": "string"
+          },
+          "bandeira": {
+            "$ref": "#/components/schemas/BSellerBandeiraCartaoResponse"
+          },
+          "dataVencimento": {
+            "type": "string"
+          },
+          "quantidadeParcelas": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cpfTitular": {
+            "type": "string"
+          },
+          "ultimosDigitosCartao": {
+            "type": "string"
+          },
+          "valorJurosAdministrativo": {
+            "type": "number",
+            "format": "double"
+          },
+          "endereco": {
+            "$ref": "#/components/schemas/BSellerTerceiroEnderecoResponse"
+          }
+        }
+      },
+      "BSellerBandeiraCartaoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaBoletoResponse": {
+        "type": "object",
+        "properties": {
+          "dataVencimento": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valorAdicional": {
+            "type": "number",
+            "format": "double"
+          },
+          "banco": {
+            "$ref": "#/components/schemas/BSellerBancoResponse"
+          },
+          "agencia": {
+            "$ref": "#/components/schemas/BSellerAgenciaResponse"
+          },
+          "idConta": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "prazoVencimento": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "condicaoPagamento": {
+            "$ref": "#/components/schemas/BSellerCondicaoPagamentoResponse"
+          }
+        }
+      },
+      "BSellerBancoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerAgenciaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "digitoVerificador": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerCondicaoPagamentoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaValeResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "idEntregaOriginal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dataEmissao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataVencimento": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaLivreDebitoResponse": {
+        "type": "object",
+        "properties": {
+          "idEntregaRaiz": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "idInstancia": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "BSellerPagamentoEntregaPixResponse": {
+        "type": "object",
+        "properties": {
+          "identificadorTransacao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerAprovacaoPagamentoResponse": {
+        "type": "object",
+        "properties": {
+          "codigoRetorno": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nsuCtf": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nsuAutorizadora": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dataAprovacao": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valorPrestacao": {
+            "type": "number",
+            "format": "double"
+          },
+          "dataVencimentoPrimeiraParcela": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "numeroContrato": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "valorJuros": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorTributo": {
+            "type": "number",
+            "format": "double"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/BSellerSituacaoResponse"
+          },
+          "valorPago": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorSaldo": {
+            "type": "number",
+            "format": "double"
+          },
+          "idAutorizacao": {
+            "type": "string"
+          },
+          "idMaquineta": {
+            "type": "string"
+          },
+          "idTerminal": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BSellerSituacaoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nome": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerEntregaInstanciaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dataAbertura": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "clienteFaturamento": {
+            "$ref": "#/components/schemas/BSellerResumoTerceiroResponse"
+          },
+          "enderecoFaturamento": {
+            "$ref": "#/components/schemas/BSellerTerceiroEnderecoResponse"
+          },
+          "clienteEntrega": {
+            "$ref": "#/components/schemas/BSellerResumoTerceiroResponse"
+          },
+          "enderecoEntrega": {
+            "$ref": "#/components/schemas/BSellerTerceiroEnderecoResponse"
+          },
+          "email": {
+            "type": "string"
+          },
+          "novaEntrega": {
+            "type": "boolean"
+          },
+          "trocaCasada": {
+            "type": "boolean"
+          },
+          "faturado": {
+            "type": "boolean"
+          },
+          "credito": {
+            "type": "boolean"
+          },
+          "vale": {
+            "type": "boolean"
+          },
+          "cartao": {
+            "type": "boolean"
+          },
+          "cupom": {
+            "type": "boolean"
+          },
+          "forcado": {
+            "type": "boolean"
+          },
+          "tipoRetorno": {
+            "$ref": "#/components/schemas/BSellerTipoRetornoResponse"
+          },
+          "observacao": {
+            "type": "string"
+          },
+          "unidadeNegocio": {
+            "$ref": "#/components/schemas/BSellerUnidadeNegocioResponse"
+          },
+          "canalVenda": {
+            "$ref": "#/components/schemas/BSellerCanalVendaResponse"
+          },
+          "entregaRaiz": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "motivoEncerramento": {
+            "$ref": "#/components/schemas/BSellerMotivoInstanciaResponse"
+          },
+          "categoria": {
+            "$ref": "#/components/schemas/BSellerCategoriaInstanciaResponse"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/BSellerSituacaoResponse"
+          },
+          "processo": {
+            "$ref": "#/components/schemas/BSellerProcessoInstanciaResponse"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/BSellerMotivoInstanciaResponse"
+          },
+          "idNotaOriginal": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serieNotaOriginal": {
+            "type": "string"
+          },
+          "prazoColeta": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "instanciaRetorno": {
+            "$ref": "#/components/schemas/BSellerInstanciaRetornoResponse"
+          },
+          "valoresNovos": {
+            "$ref": "#/components/schemas/BSellerValoresInstanciaResponse"
+          },
+          "valoresOriginais": {
+            "$ref": "#/components/schemas/BSellerValoresInstanciaResponse"
+          }
+        }
+      },
+      "BSellerTipoRetornoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerMotivoInstanciaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerCategoriaInstanciaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerProcessoInstanciaResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "descricao": {
+            "type": "string"
+          }
+        }
+      },
+      "BSellerInstanciaRetornoResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "idNota": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "serieNota": {
+            "type": "string"
+          },
+          "chaveAcesso": {
+            "type": "string"
+          },
+          "filial": {
+            "$ref": "#/components/schemas/BSellerFilialResponse"
+          },
+          "transportadora": {
+            "$ref": "#/components/schemas/BSellerTransportadoraTrackingResponse"
+          },
+          "codigoRastreamento": {
+            "type": "string"
+          },
+          "dataColetaPrometida": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataRetornoPrometida": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataColeta": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataColetaPrevista": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataRetornoPrevista": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dataMaximaPostagem": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "BSellerValoresInstanciaResponse": {
+        "type": "object",
+        "properties": {
+          "valorMercadoria": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorFrete": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespesasFinanceiras": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDespesasAcessorias": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDescontoCondicional": {
+            "type": "number",
+            "format": "double"
+          },
+          "valorDescontoIncondicional": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      }
+    }
+  }
+}
